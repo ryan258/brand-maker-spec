@@ -1,14 +1,13 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 
 from brand_maker.config import Settings
 
 
-def test_settings_require_non_empty_api_key() -> None:
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, openrouter_api_key="")
+def test_settings_allow_manual_work_without_an_api_key() -> None:
+    settings = Settings(_env_file=None, openrouter_api_key="")
+    assert settings.openrouter_api_key.get_secret_value() == ""
 
 
 def test_settings_use_current_model_defaults() -> None:

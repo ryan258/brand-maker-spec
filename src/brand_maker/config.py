@@ -17,10 +17,12 @@ class Settings(BaseSettings):
     )
 
     openrouter_api_key: SecretStr = Field(
-        ...,
-        min_length=1,
+        default=SecretStr(""),
         validation_alias="OPENROUTER_API_KEY",
-        description="OpenRouter bearer token. Never log or serialize this value.",
+        description=(
+            "Optional for manual work; required for deliberate AI generation. "
+            "Never log or serialize this value."
+        ),
     )
     primary_model: str = Field(
         "google/gemini-3.5-flash-lite",

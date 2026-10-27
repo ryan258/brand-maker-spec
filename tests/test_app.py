@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
 
 from brand_maker.app import create_app
 from brand_maker.config import Settings
@@ -103,14 +102,14 @@ def test_health_reports_up_when_configuration_is_valid() -> None:
     assert response.json() == {"status": "up"}
 
 
-def test_app_fails_during_startup_without_api_key(
+def test_app_starts_manual_workspace_without_api_key(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.chdir(tmp_path)
 
-    with pytest.raises(ValidationError), TestClient(create_app()):
-        pass
+    with TestClient(create_app()) as client:
+        assert client.get("/health").status_code == 200
 
 
 def test_brand_endpoint_returns_pipeline_response() -> None:

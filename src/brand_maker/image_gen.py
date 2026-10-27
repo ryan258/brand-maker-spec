@@ -9,7 +9,12 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from brand_maker.brand_system.models import WorkingDraft
-from brand_maker.openrouter import ModelUnavailable, ProviderError, ProviderRefusal
+from brand_maker.openrouter import (
+    ModelUnavailable,
+    ProviderError,
+    ProviderNotConfigured,
+    ProviderRefusal,
+)
 
 OPENROUTER_IMAGES_URL = "https://openrouter.ai/api/v1/images"
 # Base64 inflates ~4/3; cap the JSON envelope so a runaway response can't exhaust memory.
@@ -47,6 +52,11 @@ class OpenRouterImageClient:
         background: str | None = None,
     ) -> tuple[bytes, str]:
         """Return (image_bytes, media_type) for one generated image."""
+
+        if not self._api_key.strip():
+            raise ProviderNotConfigured(
+                "AI image generation is not configured. Manual workspace work remains available."
+            )
 
         payload: dict[str, Any] = {
             "model": model,

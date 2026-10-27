@@ -74,6 +74,12 @@ def test_workshop_detail_has_section_editor_and_safe_script(tmp_path: Path) -> N
     assert '<form id="evidence-form"' in page.text
     assert 'id="evidence-privacy"' in page.text
     assert 'id="editor-status" role="status" aria-live="polite"' in page.text
+    assert 'aria-atomic="true" data-save-state="loading"' in page.text
+    assert 'id="save-section" type="submit" aria-describedby="editor-status"' in page.text
+    assert 'id="retry-save" type="button" aria-describedby="editor-status" hidden' in page.text
+    assert page.text.index('id="editor-status"') < page.text.index('id="save-section"')
+    assert 'Wait for “Saved locally” before leaving.' in page.text
+    assert '#editor-status[data-save-state="saved"]' in styles.text
     assert '<label for="derivative-source">Source raster logo</label>' in page.text
     assert 'id="generate-to-brief"' not in page.text
     assert "Update to match brief" not in script.text

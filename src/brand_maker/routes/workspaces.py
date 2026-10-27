@@ -246,6 +246,7 @@ async def backup_brand_system(brand_id: UUID, request: Request) -> Response:
 async def restore_brand_system_backup(
     request: Request,
     expected_revision: int | None = Query(None, alias="expectedRevision", ge=1),
+    expected_brand_id: UUID | None = Query(None, alias="expectedBrandId"),
 ) -> WorkingDraft:
     async with bounded_request_file(
         request,
@@ -259,6 +260,11 @@ async def restore_brand_system_backup(
             raise HTTPException(status_code=422, detail="Workspace backup is invalid.") from None
 
     store = cast(SQLiteBrandSystemRepository, request.app.state.brand_system_repository)
+    if expected_brand_id is not None and snapshot.brand_id != expected_brand_id:
+        raise HTTPException(
+            status_code=409,
+            detail="Backup belongs to another brand. No workspace was changed.",
+        )
     current = await run_in_threadpool(store.get_including_trash, snapshot.brand_id)
     if (current is None and expected_revision is not None) or (
         current is not None and current.revision != expected_revision

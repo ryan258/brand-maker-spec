@@ -1,5 +1,5 @@
 "use strict";
-const page=document.body.dataset.page,brandId=document.body.dataset.brandId,sourceBrandId=new URLSearchParams(location.search).get("sourceBrandId");let draft=null,selected=null,currentRun=null,generationStream=null,generationPollTimer=null,saveTimer=null,briefSaveTimer=null,dirty=false,briefDirty=false,saving=false,briefSaving=false;const pendingSectionSaves=new Map(),failedSectionSaves=new Map();
+const page=document.body.dataset.page,brandId=document.body.dataset.brandId,sourceBrandId=new URLSearchParams(location.search).get("sourceBrandId");let draft=null,selected=null,currentRun=null,generationStream=null,generationPollTimer=null,saveTimer=null,briefSaveTimer=null,dirty=false,briefDirty=false,saving=false,briefSaving=false;const pendingSectionSaves=new Map(),failedSectionSaves=new Map(),savedSectionSignatures=new Map(),sectionSaveErrors=new Map();let activeSectionSave=null;
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node};
 function message(id,text){document.getElementById(id).textContent=text}
 const BRIEF_SCALARS={"brief-objective":"objective","brief-audience":"audience","brief-category":"category","brief-existing-equity":"existing_equity"},BRIEF_LISTS={"brief-competitors":"competitors","brief-differentiators":"differentiators","brief-constraints":"constraints","brief-stakeholders":"stakeholders","brief-locales":"locales","brief-success-measures":"success_measures","brief-unresolved":"unresolved_questions"};
@@ -8,9 +8,94 @@ function renderBrief(){if(!document.getElementById("brief-form")||!draft)return;
 function scheduleBriefSave(){if(briefSaveTimer)clearTimeout(briefSaveTimer);briefDirty=true;message("brief-status","Unsaved brief changes…");briefSaveTimer=setTimeout(saveBrief,800)}
 async function saveBrief(){if(!draft||briefSaving)return;if(saving||pendingSectionSaves.size){briefSaveTimer=setTimeout(saveBrief,1000);return}briefSaving=true;briefSaveTimer=null;const brief={...draft.brief,assistance_mode:document.getElementById("brief-assistance").value,research_mode:document.getElementById("brief-research").value};for(const[id,key]of Object.entries(BRIEF_SCALARS)){const value=document.getElementById(id).value.trim();brief[key]=value||null}for(const[id,key]of Object.entries(BRIEF_LISTS))brief[key]=briefLines(document.getElementById(id).value);message("brief-status","Saving brief…");try{const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}/brief`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:draft.revision,brief})});if(response.ok){draft=await response.json();if(selected)selected=draft.sections.find(item=>item.id===selected.id);briefDirty=false;document.getElementById("revision-label").textContent=`Draft revision ${draft.revision}`;message("brief-status",`Brief saved in revision ${draft.revision}. Use “Generate or refresh complete draft” to rebuild unlocked sections from it.`)}else message("brief-status",response.status===409?"This draft changed. Reload before saving the brief.":"Could not save the brief — check the field limits.")}catch{message("brief-status","Network error saving the brief.")}finally{briefSaving=false}}
 function renderEvidence(){const list=document.getElementById("evidence-list");if(!list||!draft)return;list.replaceChildren();if(!draft.evidence.length)list.append(el("li","No evidence added yet."));for(const source of draft.evidence)list.append(el("li",`${source.title} — ${source.kind.replaceAll("-"," ")} · ${source.privacy_state.replaceAll("-"," ")}`))}
-function showSaveRecovery(targetId){const status=document.getElementById("editor-status");if(!status||document.getElementById("retry-save"))return;const retry=el("button","Retry save");retry.type="button";retry.id="retry-save";retry.addEventListener("click",()=>{const held=failedSectionSaves.get(targetId);if(held)pendingSectionSaves.set(targetId,held);failedSectionSaves.delete(targetId);retry.remove();performAutosave()});status.after(retry)}
-function markDirty(){if(selected){selected.status=document.getElementById("section-status").value;pendingSectionSaves.set(selected.id,JSON.parse(JSON.stringify(selected)))}dirty=true;message("editor-status","Unsaved changes…");if(saveTimer)clearTimeout(saveTimer);saveTimer=setTimeout(performAutosave,800)}
-async function performAutosave(){if(pendingSectionSaves.size===0)return;if(saving||briefSaving){saveTimer=setTimeout(performAutosave,1000);return}if(saveTimer){clearTimeout(saveTimer);saveTimer=null}saving=true;message("editor-status","Saving…");const[targetId,sectionToSave]=pendingSectionSaves.entries().next().value;pendingSectionSaves.delete(targetId);try{const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}/sections/${encodeURIComponent(targetId)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:draft.revision,section:sectionToSave})});if(response.ok){draft=await response.json();renderNav();document.getElementById("revision-label").textContent=`Draft revision ${draft.revision}`;if(pendingSectionSaves.size===0){dirty=false;message("editor-status",`Saved revision ${draft.revision}.`)}}else if(response.status===409||response.status===422){failedSectionSaves.set(targetId,sectionToSave);dirty=false;message("editor-status",response.status===409?"This draft changed elsewhere. Your edits are kept here — copy anything you need, then reload. Automatic saving stopped for this section.":"This section could not be saved — check required fields, then use Retry save. Automatic saving stopped for this section.");showSaveRecovery(targetId)}else{if(!pendingSectionSaves.has(targetId))pendingSectionSaves.set(targetId,sectionToSave);message("editor-status","Could not save this section — retrying shortly.")}}catch{if(!pendingSectionSaves.has(targetId))pendingSectionSaves.set(targetId,sectionToSave);message("editor-status","Network error saving — retrying shortly.")}finally{saving=false;if(pendingSectionSaves.size>0)saveTimer=setTimeout(performAutosave,1000)}}
+// Save feedback describes confirmed server state, never just a click or a queued edit.
+function showSaveRecovery(targetId){
+  const retry=document.getElementById("retry-save");
+  if(!retry)return;
+  const failedId=failedSectionSaves.has(targetId)?targetId:failedSectionSaves.keys().next().value;
+  retry.hidden=!failedId;
+  retry.disabled=saving;
+  if(!failedId){retry.onclick=null;return}
+  const held=failedSectionSaves.get(failedId);
+  retry.textContent=failedId===selected?.id?"Retry save":`Retry ${held.title} save`;
+  retry.onclick=()=>{
+    // A newer queued snapshot always takes priority over an older failed request.
+    if(!pendingSectionSaves.has(failedId))pendingSectionSaves.set(failedId,held);
+    failedSectionSaves.delete(failedId);sectionSaveErrors.delete(failedId);
+    updateSaveFeedback();performAutosave();
+  };
+}
+function updateSaveFeedback(){
+  const status=document.getElementById("editor-status");
+  if(!status||!draft||!selected)return;
+  dirty=pendingSectionSaves.size>0||failedSectionSaves.size>0;
+  const button=document.getElementById("save-section");
+  if(button){button.disabled=saving||pendingSectionSaves.size===0;button.textContent=saving?"Saving…":"Save section"}
+  showSaveRecovery(selected.id);
+  let state,text;
+  if(failedSectionSaves.size){
+    const failedId=failedSectionSaves.has(selected.id)?selected.id:failedSectionSaves.keys().next().value;
+    const failed=failedSectionSaves.get(failedId);
+    state="error";text=`Not saved: ${failed.title}. ${sectionSaveErrors.get(failedId)||"Your edits are kept in this tab. Use Retry save."}`;
+  }else if(saving){
+    state="saving";text=`Saving ${activeSectionSave?.section.title||"section edits"}…${pendingSectionSaves.size?" Newer edits are waiting to save.":""}`;
+  }else if(pendingSectionSaves.size){
+    state="pending";text=sectionSaveErrors.get(pendingSectionSaves.keys().next().value)||"Unsaved changes — saving shortly. Save section saves them now.";
+  }else{
+    state="saved";text=`Saved locally — revision ${draft.revision}. No unsaved section changes.`;
+  }
+  status.dataset.saveState=state;
+  status.setAttribute("aria-busy",state==="saving"?"true":"false");
+  status.textContent=text;
+}
+function scheduleSectionSave(delay){
+  if(saveTimer)clearTimeout(saveTimer);
+  saveTimer=pendingSectionSaves.size?setTimeout(performAutosave,delay):null;
+}
+function markDirty(){
+  if(!selected)return;
+  selected.status=document.getElementById("section-status").value;
+  const snapshot=JSON.parse(JSON.stringify(selected)),signature=JSON.stringify(snapshot);
+  const matchesActive=activeSectionSave?.id===selected.id&&activeSectionSave.signature===signature;
+  const matchesSaved=activeSectionSave?.id!==selected.id&&savedSectionSignatures.get(selected.id)===signature;
+  if(matchesActive||matchesSaved)pendingSectionSaves.delete(selected.id);
+  else pendingSectionSaves.set(selected.id,snapshot);
+  failedSectionSaves.delete(selected.id);sectionSaveErrors.delete(selected.id);
+  updateSaveFeedback();scheduleSectionSave(800);
+}
+async function performAutosave(){
+  if(pendingSectionSaves.size===0){updateSaveFeedback();return}
+  if(saving||briefSaving){scheduleSectionSave(1000);updateSaveFeedback();return}
+  if(saveTimer){clearTimeout(saveTimer);saveTimer=null}
+  const[targetId,sectionToSave]=pendingSectionSaves.entries().next().value;
+  pendingSectionSaves.delete(targetId);
+  activeSectionSave={id:targetId,section:sectionToSave,signature:JSON.stringify(sectionToSave)};
+  saving=true;updateSaveFeedback();
+  try{
+    const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}/sections/${encodeURIComponent(targetId)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:draft.revision,section:sectionToSave})});
+    if(response.ok){
+      draft=await response.json();renderNav();
+      document.getElementById("revision-label").textContent=`Draft revision ${draft.revision}`;
+      savedSectionSignatures.set(targetId,activeSectionSave.signature);
+      failedSectionSaves.delete(targetId);sectionSaveErrors.delete(targetId);
+      if(JSON.stringify(pendingSectionSaves.get(targetId))===activeSectionSave.signature)pendingSectionSaves.delete(targetId);
+    }else if(response.status===409||response.status===422){
+      failedSectionSaves.set(targetId,pendingSectionSaves.get(targetId)||sectionToSave);
+      pendingSectionSaves.delete(targetId);
+      sectionSaveErrors.set(targetId,response.status===409
+        ?"This draft changed elsewhere. Your edits are kept here — copy anything you need, then reload. Automatic saving stopped for this section."
+        :"Your edits are kept here. Check the fields, then edit them or use Retry save. Automatic saving stopped for this section.");
+    }else{
+      if(!pendingSectionSaves.has(targetId))pendingSectionSaves.set(targetId,sectionToSave);
+      sectionSaveErrors.set(targetId,"Not saved yet — the local server could not save this section. Retrying shortly.");
+    }
+  }catch{
+    if(!pendingSectionSaves.has(targetId))pendingSectionSaves.set(targetId,sectionToSave);
+    sectionSaveErrors.set(targetId,"Not saved yet — network error. Your edits are kept here; retrying shortly.");
+  }finally{
+    saving=false;activeSectionSave=null;updateSaveFeedback();scheduleSectionSave(1000);
+  }
+}
 window.addEventListener("beforeunload",event=>{if(dirty||briefDirty||saving||briefSaving||briefSaveTimer||pendingSectionSaves.size>0){event.preventDefault();event.returnValue=""}});
 async function index(){const root=document.getElementById("workspace-list");try{const data=await(await fetch("/api/brand-systems?page=1&pageSize=100")).json();root.replaceChildren();const grid=el("div");grid.className="workspace-grid";for(const item of data.items){const card=el("article");card.className="workspace-card";const link=el("a",item.brand_name);link.href=`/brand-systems/${encodeURIComponent(item.brand_id)}`;const bible=el("a","Brand bible →");bible.className="card-bible";bible.href=`/brand-systems/${encodeURIComponent(item.brand_id)}/bible`;card.append(link,el("p",`${item.complete_section_count} of ${item.section_count} sections reviewed`),bible);grid.append(card)}root.append(grid);root.setAttribute("aria-busy","false")}catch{root.replaceChildren(el("p","Could not load workspaces."))}}
 async function prepareSourceWorkspace(){if(!sourceBrandId)return;const input=document.getElementById("workspace-name"),label=document.querySelector('label[for="workspace-name"]');input.required=false;input.disabled=true;label.textContent="Source brand kit";input.value="Loading saved kit…";try{const response=await fetch(`/api/brands/${encodeURIComponent(sourceBrandId)}`);if(!response.ok)throw new Error();const saved=await response.json();input.value=saved.kit.brand_name;message("workspace-status","This workspace will preserve the saved kit as its source.")}catch{input.value="Saved kit unavailable";message("workspace-status","Could not load the source brand kit.")}}
@@ -36,7 +121,15 @@ function renderTokens(){renderInto("token-editors",selected.tokens,(token,i)=>{c
 function renderExamples(){renderInto("example-editors",selected.examples,(ex,i)=>{const card=el("div");card.className="item-editor";card.append(labeledField("Kind","select",ex.kind,v=>ex.kind=v,["do","dont","context"]),labeledField("Text","textarea",ex.text,v=>ex.text=v,undefined,"e.g. Don't: 'Leverage synergies to unlock value.' Do: 'Help your team share what works.'"),cardTools(card,selected.examples,i,"example",renderExamples,"Remove example"));return card})}
 function renderPatterns(){renderInto("pattern-editors",selected.patterns,(p,i)=>{const card=el("div");card.className="item-editor";card.append(labeledField("Name","input",p.name,v=>p.name=v,undefined,"e.g. Say / never say"),labeledField("Kind","select",p.kind,v=>p.kind=v,PATTERN_KINDS),labeledField("Summary","textarea",p.summary,v=>p.summary=v,undefined,"e.g. Turns the voice into concrete word choices anyone can apply."));const specs=el("div");specs.className="subgroup";specs.append(el("p","Specifications"));p.specifications.forEach((s,si)=>{const row=el("div");row.className="spec-row";row.append(labeledField("Label","input",s.label,v=>s.label=v,undefined,"e.g. Say"),labeledField("Value","textarea",s.value,v=>s.value=v,undefined,"e.g. Plain, direct, human words"));if(p.specifications.length>1)row.append(removeButton("Remove",()=>{p.specifications.splice(si,1);renderPatterns();markDirty()}));specs.append(row)});const addSpec=el("button","Add specification");addSpec.type="button";addSpec.addEventListener("click",()=>{p.specifications.push({label:"",value:""});renderPatterns();markDirty()});specs.append(addSpec);card.append(specs,stringList("Do",p.do_guidance,renderPatterns,"e.g. Use verbs people say out loud"),stringList("Do not",p.dont_guidance,renderPatterns,"e.g. Reach for corporate abstractions"),cardTools(card,selected.patterns,i,"pattern",renderPatterns,"Remove pattern"));return card})}
 function renderNav(){const nav=document.getElementById("section-navigation");nav.replaceChildren();for(const section of draft.sections){const button=el("button",`${section.title} — ${section.status}`);button.type="button";if(selected&&section.id===selected.id)button.setAttribute("aria-current","true");button.addEventListener("click",()=>choose(draft.sections.find(s=>s.id===section.id)));nav.append(button)}}
-function choose(section){if(dirty&&selected){selected.status=document.getElementById("section-status").value;pendingSectionSaves.set(selected.id,JSON.parse(JSON.stringify(selected)));performAutosave()}selected=section;document.getElementById("section-title").textContent=section.title;document.getElementById("section-status").value=section.status;renderBlocks();renderRules();renderTokens();renderExamples();renderPatterns();renderNav()}
+function choose(section){
+  if(selected&&pendingSectionSaves.has(selected.id))performAutosave();
+  const local=pendingSectionSaves.get(section.id)||failedSectionSaves.get(section.id)||(activeSectionSave?.id===section.id?activeSectionSave.section:null);
+  selected=local?JSON.parse(JSON.stringify(local)):section;
+  if(!local)savedSectionSignatures.set(section.id,JSON.stringify(section));
+  document.getElementById("section-title").textContent=selected.title;
+  document.getElementById("section-status").value=selected.status;
+  renderBlocks();renderRules();renderTokens();renderExamples();renderPatterns();renderNav();updateSaveFeedback();
+}
 async function workshop(){try{draft=await(await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}`)).json();document.getElementById("brand-title").textContent=draft.brand_name;document.getElementById("revision-label").textContent=`Draft revision ${draft.revision}`;renderBrief();renderEvidence();const bible=el("a","View complete brand bible");bible.href=`/brand-systems/${encodeURIComponent(brandId)}/bible`;document.querySelector(".workshop-head").append(bible);const wanted=decodeURIComponent(location.hash.slice(1));choose(draft.sections.find(s=>s.id===wanted)||draft.sections[0]);renderAssets();reattachGeneration()}catch{message("editor-status","Could not load this workspace.")}}
 const IMAGE_MEDIA_TYPES=["image/gif","image/jpeg","image/png","image/svg+xml","image/webp"];
 function renderAssets(){const list=document.getElementById("asset-list");if(!list)return;list.replaceChildren();if(!draft.assets.length)list.append(el("li","No production assets uploaded yet."));for(const asset of draft.assets){const kb=Math.max(1,Math.round(asset.size_bytes/1024));const item=el("li");item.className="asset-item";const href=`/api/brand-systems/${encodeURIComponent(brandId)}/assets/${encodeURIComponent(asset.id)}/content`;if(IMAGE_MEDIA_TYPES.includes(asset.media_type)){const thumb=el("img");thumb.className="asset-thumb";thumb.src=href;thumb.alt=`Preview of ${asset.name}`;thumb.loading="lazy";item.append(thumb)}const words=el("div");words.className="asset-words";const link=el("a",asset.name);link.href=href;words.append(link,el("span",`${asset.media_type}, ${kb} KB${asset.required?"":" (optional)"}`));item.append(words);list.append(item)}const source=document.getElementById("derivative-source");if(!source)return;const prior=source.value;source.replaceChildren();const empty=el("option","Choose a raster logo");empty.value="";source.append(empty);for(const asset of draft.assets.filter(item=>["image/gif","image/jpeg","image/png","image/webp"].includes(item.media_type))){const option=el("option",asset.name);option.value=asset.id;source.append(option)}if([...source.options].some(option=>option.value===prior))source.value=prior}
@@ -85,3 +178,57 @@ function ensureFontLink(family){const id="gf-"+family.replace(/[^a-z0-9]+/gi,"-"
 document.querySelectorAll("#font-picker select").forEach(select=>select.addEventListener("change",async()=>{const value=select.value,varName=select.dataset.var;if(value){ensureFontLink(value.split("'")[1]);document.documentElement.style.setProperty(varName,value)}else document.documentElement.style.removeProperty(varName);const typo=draft.sections.find(s=>s.id==="section.typography");if(!typo){message("edit-status","No typography section to store fonts in.");return}const tokenId=select.dataset.tokenId;typo.tokens=typo.tokens.filter(t=>t.id!==tokenId);if(value)typo.tokens.push({id:tokenId,name:select.dataset.tokenName,value_type:"font",value,references:[]});message("edit-status","Saving font…");const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}/sections/${encodeURIComponent(typo.id)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:draft.revision,section:typo})});if(response.ok){draft=await response.json();message("edit-status",`Saved revision ${draft.revision}.`)}else message("edit-status",response.status===409?"This brand changed elsewhere. Reload before editing again.":"Could not save the font.")}));
 document.addEventListener("focusout",async event=>{const node=event.target;if(!editing||!node.dataset||!node.dataset.blockId)return;const sectionEl=node.closest("[data-section-id]");const section=draft.sections.find(s=>s.id===sectionEl.dataset.sectionId);const block=section&&section.blocks.find(b=>b.id===node.dataset.blockId);if(!block)return;const text=node.innerText.replace(/\n$/,"");if(text===block.text)return;block.text=text;message("edit-status","Saving…");const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}/sections/${encodeURIComponent(section.id)}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:draft.revision,section})});if(response.ok){draft=await response.json();message("edit-status",`Saved revision ${draft.revision}.`)}else{message("edit-status",response.status===409?"This brand changed elsewhere. Reload before editing again.":"Could not save — copy your text before reloading.")}})}
 if(page==="index"){index();prepareSourceWorkspace()}if(page==="workshop")workshop();if(page==="bible")bible();
+
+// Local governance always uses the exact saved revision; no automatic approval.
+function governanceReady(){
+  if(!draft||dirty||briefDirty||saving||briefSaving||briefSaveTimer||pendingSectionSaves.size||failedSectionSaves.size){message("governance-status","Save or recover pending edits before changing saved history.");return false}
+  if(currentRun&&["running","pending"].includes(currentRun.status)){message("governance-status","Pause generation before changing saved history.");return false}
+  return true;
+}
+async function localCommand(resource,body,method="POST"){
+  if(!governanceReady())return null;
+  try{
+    const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}${resource}`,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:draft.revision,...body})});
+    const data=await response.json();
+    if(!response.ok){message("governance-status",typeof data.detail==="string"?data.detail:"Request refused. Check the fields or reload the saved revision.");return null}
+    message("governance-status","Saved locally.");return data;
+  }catch{message("governance-status","Could not reach the local workspace. Nothing was retried.");return null}
+}
+for(const command of ["undo","redo"]){document.getElementById(`workspace-${command}`)?.addEventListener("click",async()=>{if(await localCommand(`/${command}`,{}))location.reload()})}
+document.getElementById("workspace-backup")?.addEventListener("click",()=>{if(governanceReady())location.href=`/api/brand-systems/${encodeURIComponent(brandId)}/backup`});
+document.getElementById("workspace-approve")?.addEventListener("click",async()=>{
+  if(!document.getElementById("confirm-approval").checked){message("governance-status","Confirm your own review before recording approval.");return}
+  const rationale=document.getElementById("approval-rationale").value.trim();if(!rationale){message("governance-status","Add a short review note.");return}
+  if(await localCommand("/approvals",{rationale})){document.getElementById("confirm-approval").checked=false;message("governance-status",`Your approval was saved for revision ${draft.revision}.`)}
+});
+document.getElementById("workspace-publish")?.addEventListener("click",async()=>{
+  if(!document.getElementById("confirm-publication").checked){message("governance-status","Confirm saving a local version first.");return}
+  const version=document.getElementById("publication-version").value.trim(),change_summary=document.getElementById("publication-summary").value.trim();
+  if(!/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version)||!change_summary){message("governance-status","Enter a version such as 1.0.0 and a short change summary.");return}
+  if(await localCommand("/versions",{version,change_summary})){
+    document.getElementById("confirm-publication").checked=false;const downloads=document.getElementById("publication-downloads");downloads.replaceChildren();
+    for(const format of ["markdown","archive"]){const link=el("a",`Download local ${version} ${format}`);link.href=`/api/brand-systems/${encodeURIComponent(brandId)}/versions/${encodeURIComponent(version)}/exports/${format}`;downloads.append(link,document.createTextNode(" "))}
+  }
+});
+document.getElementById("workspace-trash")?.addEventListener("click",async()=>{
+  if(!document.getElementById("confirm-trash").checked){message("governance-status","Confirm moving this brand to recoverable trash.");return}
+  if(await localCommand("",{reason:"Owner selected recoverable trash in the local workshop."},"DELETE"))location.href="/brand-systems";
+});
+document.getElementById("workspace-restore")?.addEventListener("click",async()=>{
+  if(!governanceReady())return;
+  const file=document.getElementById("workspace-backup-file").files[0];
+  if(!file||!document.getElementById("confirm-restore").checked){message("governance-status","Choose a workspace backup and confirm restoring it into this same brand.");return}
+  try{
+    const response=await fetch(`/api/brand-system-backups?expectedRevision=${draft.revision}&expectedBrandId=${encodeURIComponent(brandId)}`,{method:"POST",headers:{"Content-Type":"application/zip"},body:file});
+    if(response.ok){location.reload();return}
+    const data=await response.json();message("governance-status",typeof data.detail==="string"?data.detail:"Backup was refused; current work was preserved.");
+  }catch{message("governance-status","Restore could not complete. Check the saved revision before retrying.")}
+});
+document.getElementById("load-trash")?.addEventListener("click",async()=>{
+  const list=document.getElementById("trash-list");message("trash-status","Loading recoverable brands…");
+  try{
+    const response=await fetch("/api/brand-system-trash?page=1&pageSize=100");if(!response.ok)throw new Error();const data=await response.json();list.replaceChildren();
+    for(const item of data.items){const row=el("p",`${item.brand_name} — `),button=el("button","Restore brand");button.type="button";button.addEventListener("click",async()=>{button.disabled=true;try{const restored=await fetch(`/api/brand-system-trash/${encodeURIComponent(item.brand_id)}/restore`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:item.revision})});if(restored.ok)location.href=`/brand-systems/${encodeURIComponent(item.brand_id)}`;else message("trash-status","That brand changed. Reload the trash list before restoring.")}catch{message("trash-status","Could not restore this brand. Nothing was retried.")}finally{button.disabled=false}});row.append(button);list.append(row)}
+    message("trash-status",data.items.length?"Choose a brand to restore.":"No recoverable brands.");
+  }catch{message("trash-status","Could not read recoverable trash.")}
+});

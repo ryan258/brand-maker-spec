@@ -16,6 +16,10 @@ class ProviderError(RuntimeError):
     """Base class for safe, classified provider failures."""
 
 
+class ProviderNotConfigured(ProviderError):
+    """AI is unavailable until a local provider key is deliberately configured."""
+
+
 class ModelUnavailable(ProviderError):
     """The requested model or its provider cannot serve the request."""
 
@@ -89,6 +93,11 @@ class OpenRouterClient:
         max_tokens: int,
     ) -> str:
         """Send a bounded JSON completion request and return assistant content."""
+
+        if not self._api_key.strip():
+            raise ProviderNotConfigured(
+                "AI generation is not configured. Manual workspace work remains available."
+            )
 
         payload = {
             "model": model,

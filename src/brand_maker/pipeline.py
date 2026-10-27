@@ -10,6 +10,7 @@ from brand_maker.openrouter import (
     ContextOverflow,
     ModelUnavailable,
     ProviderError,
+    ProviderNotConfigured,
     ProviderRefusal,
 )
 
@@ -75,6 +76,8 @@ class BrandPipeline:
                     safety_rephrase=safety_rephrase,
                     brand_context=brand_context,
                 )
+            except ProviderNotConfigured as error:
+                return BrandResponse(status="error", message=str(error))
             except ModelUnavailable:
                 if (
                     not failover_used
