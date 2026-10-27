@@ -21,6 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+workshop = ["typer>=0.9.0", "openai>=1.0.0", "rich>=13.0.0"]
 dev = [
   "mypy>=1.17,<2",
   "pytest>=8.4,<9",
@@ -29,11 +30,13 @@ dev = [
 ]
 
 [project.scripts]
+mkbrand = "brand_workshop.cli:app"
+brand-workshop-import = "brand_maker.workshop_import:main"
 brand-maker = "brand_maker.__main__:main"
 brand-maker-eval = "brand_maker.evaluation:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/brand_maker"]
+packages = ["src/brand_maker", "src/brand_workshop"]
 
 [tool.pytest.ini_options]
 addopts = "-q"
@@ -49,7 +52,12 @@ select = ["E", "F", "I", "B", "UP", "RUF"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI dependency markers are call-in-default by design; File isn't in ruff's default allowlist.
-extend-immutable-calls = ["fastapi.File"]
+extend-immutable-calls = ["fastapi.File", "fastapi.Query", "typer.Option"]
+
+# Preserve the moved workshop's prompt and export text verbatim; long prose
+# lines are intentional. All correctness and other style rules still apply.
+[tool.ruff.lint.per-file-ignores]
+"src/brand_workshop/*.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.11"
