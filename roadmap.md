@@ -40,6 +40,13 @@ Brand System Maker is a local-first personal brand operating system for turning 
 - **Decision Verification**: `POST /api/brand-systems/{id}/decision-verifications` enables owners to verify or waive factual claims to unlock production readiness.
 - **Deterministic Compliance**: Results bound to exact artifact hash, full rule definitions (`rule_set_hash`), and published brand identity (`brand_id`). Expiring exceptions and evidence tracking.
 - **Immutable Publication**: Semantically versioned releases with required asset verification, atomic database transactions, and canonical content hashes.
+- **In-App Governance Controls**: Dedicated workshop UI panel for revision rollback (undo/redo), exact-brand backup download, brand-isolated restore (`expectedBrandId`), draft approval, and semantic publication.
+- **Recoverable Trash**: Soft deletion with a dedicated trash panel on the workspaces home page to restore or inspect discarded brands.
+
+### 6. Guided Workshop, Legacy Handoff & Offline Operation
+- **Guided Workshop CLI**: Bundled `brand_workshop` package with the 9-phase `mkbrand` terminal CLI for structured brand elicitation.
+- **Idempotent Handoff Import**: Offline import via `brand-workshop-import` and `mkbrand handoff` converting captures into canonical draft sections, archiving raw transcripts in a content-addressed store, and respecting locked sections and expected revisions.
+- **Zero-Key Manual Mode**: The server and UI run completely offline without an `OPENROUTER_API_KEY`; manual edits, revisions, and backups work locally, while deliberate AI calls return clear configuration guidance rather than failing startup or attempting unauthenticated requests.
 
 ---
 
@@ -50,17 +57,20 @@ Brand System Maker is a local-first personal brand operating system for turning 
 | Workspace creation, brief, evidence intake | Complete | Complete | Shipped |
 | Streaming generation, pause/resume/cancel | Complete | Complete | Shipped |
 | In-flight run reattachment after reload | Complete | Complete | Shipped |
-| Section locking & approved anchor protection | Complete | Partial (API lock) | Shipped |
+| Section locking & approved anchor protection | Complete | Complete | Shipped |
 | Readiness assessment & gating | Complete | Complete | Shipped |
 | Decision verification API | Complete | Planned | Shipped |
 | In-place bible editing, dark preview, TOC | Complete | Complete | Shipped |
 | Audience projections (HTML, PDF) | Complete | Complete | Shipped |
 | Developer token exports (CSS, Tailwind, JSON)| Complete | Complete | Shipped |
 | Brand-kit archives & portable backups | Complete | Complete | Shipped |
-| Undo / redo / trash / restore | Complete | Planned | Engine Shipped |
+| Undo / redo / trash / restore | Complete | Complete | Shipped |
+| In-app approval & publication release flows | Complete | Complete | Shipped |
+| Brand-isolated backup restore safety | Complete | Complete | Shipped |
+| Guided workshop CLI (`mkbrand`) & handoff import | Complete | Complete (CLI) | Shipped |
+| Offline manual mode (zero API key) | Complete | Complete | Shipped |
 | Deterministic compliance engine | Complete | Complete | Shipped |
 | Publication-bound compliance checking | Complete | Planned | Shipped |
-| Exact publication & amendment release flows | Complete | Planned | Engine Shipped |
 
 ---
 
@@ -70,11 +80,9 @@ Brand System Maker is a local-first personal brand operating system for turning 
    - Ingest existing markdown files, web pages, and local repositories into structured workspace briefs and assets.
 2. **Visual Teaching Boards**:
    - Visual inspection cards for typography scales, color palettes, logo lockups, and layout grids.
-3. **Browser Governance Controls**:
-   - Dedicated UI actions in the workshop for section locking, draft approval, semantic publication, revision rollback, and backup restore.
-4. **Local Scheduled Compliance Auditing**:
+3. **Local Scheduled Compliance Auditing**:
    - In-app status center for scheduled drift detection across registered artifacts without external email/SaaS dependencies.
-5. **Developer SDK & CLI Sync**:
+4. **Developer SDK & CLI Sync**:
    - Revision-safe CLI for token and asset synchronization directly into local frontend projects.
 
 ---

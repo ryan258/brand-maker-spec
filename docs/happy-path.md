@@ -118,12 +118,35 @@ Locate the **Logos and production assets** card:
 
 ---
 
+## Step 8: Revisions, Backups, and Brand Governance
+
+Scroll to the **Governance and revisions** card at the bottom of the Workshop page:
+
+1. **Undo / Redo**: Step backward or forward through canonical revisions.
+2. **Download Backup**: Export a self-contained, checksum-verified ZIP archive of the current workspace and its assets.
+3. **Restore Backup**: Restore a prior backup. The system validates that the backup file belongs to the current brand (`expectedBrandId`) to prevent accidental cross-brand overwrite.
+4. **Approve Revision**: Record formal approval for the current revision once all core sections are reviewed.
+5. **Publish Brand**: Issue an immutable, semantically versioned release with verified assets and canonical content hash.
+6. **Move to Trash & Restore**: Discarded brands move to a recoverable trash. From the home page (`/brand-systems`), open the **Recoverable trash** panel to inspect or restore them.
+
+---
+
+## Step 9: Guided Workshop CLI & Offline Mode
+
+- **Zero-Key Manual Operation**: All workspace creation, manual editing, revisions, backups, and restores work completely offline without an `OPENROUTER_API_KEY`.
+- **Guided Workshop (`mkbrand`)**: Run `uv run mkbrand` to conduct a 9-phase terminal interview.
+- **Offline Handoff Import**: Run `uv run mkbrand handoff --database /path/to/brands.db --owner "Your Name"` (or `uv run brand-workshop-import ...`) to import workshop captures idempotently into living workspaces.
+
+---
+
 ## Summary Checklist
 
 - [x] Run `uv run brand-maker` and open `http://127.0.0.1:8000`
-- [x] Create workspace
+- [x] Create workspace (manual or AI-assisted)
 - [x] Use starter buttons in Founding Brief
 - [x] Click **`Generate or refresh complete draft`** to fill or refresh unlocked sections
 - [x] Review & edit sections in the Section Editor
 - [x] Generate logo & asset variants
 - [x] View and print your complete Brand Bible
+- [x] Manage revisions, backups, approvals, and releases in the Governance panel
+- [x] Optional: Conduct a terminal session with `mkbrand` and import via `mkbrand handoff`

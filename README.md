@@ -16,6 +16,27 @@ For a browser walkthrough, see [`docs/happy-path.md`](docs/happy-path.md), and f
 [`docs/100-parody-brand-demos.md`](docs/100-parody-brand-demos.md).
 
 
+## Guided workshop and legacy handoff
+
+This project now owns the `brand_workshop` package and its nine-phase `mkbrand`
+CLI. Install it with `uv sync --extra workshop`; run `uv run mkbrand --help`.
+The old `brand-workshop` repository is a compatibility package and source-project
+archive. Existing `.brand` folders remain untouched.
+
+From a captured workshop directory, run the installed `mkbrand handoff --database
+/absolute/path/to/brands.db --owner "Your name"`. Alternatively run
+`brand-workshop-import /path/to/project --database /path/to/brands.db --owner "Your name"`.
+Use the same explicit database as the web application (`BRAND_MAKER_DATABASE_PATH`).
+
+Handoff is offline. It reads only the manifest and nine phase files, preserves
+raw transcripts in a content-addressed source archive beside the database, and
+maps artifacts to canonical draft sections. It excludes `.brand/config.json`
+and `.env`. Model gates never become publication approvals. Repeat imports are
+idempotent; changed captures require `--expected-revision N`, preserve unrelated
+canonical edits, and refuse to replace locked sections. Finish review and
+publication in the canonical workspace. A moved source path is a different
+import identity, so retain the original path for subsequent imports.
+
 ## Quick start
 
 Requirements: Python 3.11+ and [uv](https://docs.astral.sh/uv/).
@@ -31,7 +52,8 @@ cp .env.example .env
 uv run brand-maker
 ```
 
-The service fails during startup if `OPENROUTER_API_KEY` is missing. It listens on
+The service starts cleanly without an API key for offline/manual workspace work;
+configure `OPENROUTER_API_KEY` in `.env` when you want AI-assisted generation. It listens on
 `127.0.0.1:8000` by default; use `--host` and `--port` to override them.
 
 ```bash
@@ -205,3 +227,8 @@ Framework patterns follow the official documentation for
 [Pydantic settings and dotenv files](https://docs.pydantic.dev/latest/concepts/pydantic_settings/#dotenv-env-support),
 [HTTPX async client pooling](https://www.python-httpx.org/async/#opening-and-closing-clients),
 and [OpenRouter error handling](https://openrouter.ai/docs/api/reference/errors-and-debugging).
+
+
+### Manual local mode and review controls
+
+Startup, manual workspace editing, undo/redo, backup/restore and recoverable trash work without an OpenRouter key. Deliberate AI requests fail locally with a clear not-configured result until a key is configured; they do not attempt an unauthenticated provider request. The workshop includes explicit saved-revision approval and immutable **local** version controls. These never deploy, send or publicly publish a brand. Approval is always the owner's separate action and the existing readiness gates still apply. Workspace restore is constrained to the currently displayed brand and exact revision; a backup for a different brand is refused before installing assets. Browser/device comfort and an actual owner's review remain acceptance steps.

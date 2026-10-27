@@ -23,6 +23,12 @@
   request. The complete-draft refresh regenerates unlocked sections from the current
   brief while preserving locked sections.
 - Added optional `brand_context` input to quick-start generations and API requests (`POST /api/brands`), allowing initial brand notes (up to 50,000 characters) to be passed safely into quick-start generation and automatically populated on the living workspace.
+- Added the `brand_workshop` package with the `mkbrand` 9-phase terminal CLI and optional `workshop` dependencies (`typer`, `openai`, `rich`).
+- Added offline handoff importer `brand-workshop-import` and `mkbrand handoff` converting captured workshops into living brand workspaces with a content-addressed transcripts archive, idempotency, and revision conflict safety.
+- Added zero-key offline mode: the service starts cleanly and supports full manual workspace editing, undo/redo, backups, and restores without an `OPENROUTER_API_KEY`. Deliberate AI generation requests return actionable configuration guidance locally.
+- Added in-workshop browser governance controls: dedicated UI panel with undo, redo, backup download, backup restore, approval with confirmation modal, semantic publication release modal, and moving to trash.
+- Added home-page recoverable trash panel allowing owners to inspect and restore soft-deleted brand workspaces.
+- Added `expectedBrandId` validation to backup restore (`POST /api/brand-system-backups`) preventing accidental restore of a backup archive belonging to another brand.
 
 - **Idea 1:** Moved AI logo generation above the section editor.
 - **Idea 2:** Added inline logo and image thumbnails to the asset list.

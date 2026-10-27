@@ -80,9 +80,10 @@ These requirements were not adequately represented by the numbered ideas:
 5. **Exact-brand compliance** (`Complete`): Compliance evaluations bound to artifact content hash, rule definitions, and published brand identity.
 6. **Production asset qualification** (`Complete`): Asset registrations, magic-byte font validation, logo derivatives, and WCAG contrast checks.
 7. **Purpose-built audience projections** (`Complete`): Creator, designer, business, and agency views rendering narrative, rules, tokens, examples, and assets in HTML and PDF.
-8. **Browser governance workflows** (`Partial`): APIs for approval, publication, amendments, undo/redo, trash, and backup restore are verified; workshop browser controls remain to be built.
+8. **Browser governance workflows** (`Complete`): Workshop UI panels and modals for undo/redo revision rollback, brand-isolated backup and restore, trash and recovery, draft approval, and semantic publication.
 9. **Visual teaching boards** (`Planned`): Visual cards for color palettes, type scales, logo variants, and layouts.
 10. **Unified product positioning** (`Complete`): Single personal brand OS positioning across web shells, library, and documentation.
+11. **Guided workshop & offline operation** (`Complete`): 9-phase `mkbrand` CLI, idempotent offline handoff import with content-addressed transcripts archive, and zero-key manual workspace operation.
 
 ## Completion Rule
 
