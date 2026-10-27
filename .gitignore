@@ -16,3 +16,5 @@ build/
 *.key
 .brand-maker/
 .DS_Store
+.gitnexus/
+*.local.json
