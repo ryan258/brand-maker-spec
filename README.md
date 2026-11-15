@@ -89,8 +89,8 @@ The living-brand workflow is:
    type scales, layout templates, channel playbooks, and governance workflows.
 4. Review dependencies, readiness checklist findings, and the local audit feed; record
    decision verifications to unblock maturity gates; undo or redo revision-safe edits;
-   lock settled sections; approve an exact draft revision; and publish an immutable
-   semantic version.
+   lock settled sections; record owner review notes on an exact draft revision; and
+   save an immutable local semantic version with verified download links.
 5. Render creator, designer, business, or agency views (rendering narrative, rules,
    tokens, examples, and production assets); export Markdown, developer
    tokens/rules (stable unique IDs with injection-safe configs), canonical archives, or
@@ -179,10 +179,27 @@ directory when the variable is omitted. Prefer browser uploads for ordinary use.
 ## Verification
 
 ```bash
+uv sync --extra dev
 uv run pytest
 uv run ruff check src tests
 uv run mypy src
 uv build
+```
+
+Workshop governance UI logic is also covered by a Node-based test (no extra npm
+dependencies):
+
+```bash
+node --test tests/brand_system/workshop-governance.test.cjs
+```
+
+Optional browser reflow coverage (skips automatically if Playwright/Chromium is
+unavailable):
+
+```bash
+uv sync --extra ui
+uv run playwright install chromium
+uv run pytest tests/brand_system/test_workshop_reflow.py
 ```
 
 To run only the deterministic golden checks against a saved API response:

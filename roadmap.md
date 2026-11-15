@@ -39,8 +39,8 @@ Brand System Maker is a local-first personal brand operating system for turning 
 - **Maturity-Aware Readiness**: Readiness reports enforce required core sections (`strategy`, `messaging`, `voice`, `color`, `typography`) and flag unverified claims.
 - **Decision Verification**: `POST /api/brand-systems/{id}/decision-verifications` enables owners to verify or waive factual claims to unlock production readiness.
 - **Deterministic Compliance**: Results bound to exact artifact hash, full rule definitions (`rule_set_hash`), and published brand identity (`brand_id`). Expiring exceptions and evidence tracking.
-- **Immutable Publication**: Semantically versioned releases with required asset verification, atomic database transactions, and canonical content hashes.
-- **In-App Governance Controls**: Dedicated workshop UI panel for revision rollback (undo/redo), exact-brand backup download, brand-isolated restore (`expectedBrandId`), draft approval, and semantic publication.
+- **Immutable Publication & Local Versions**: Semantically versioned local releases with required asset verification, atomic database transactions, and canonical content hashes. Releases are strictly private, offline snapshots; nothing is deployed or transmitted to any third party.
+- **In-App Governance Controls**: Dedicated workshop UI panel for revision rollback (undo/redo), exact-brand backup download, brand-isolated restore (`expectedBrandId`), separated draft approval, and immutable local version creation. Review controls feature exact-revision checkboxes, automatic invalidation on draft edits or pending saves, polite live announcements, single-flight submit protection, safe confirmation resets, and verified download links for Markdown and ZIP archives.
 - **Recoverable Trash**: Soft deletion with a dedicated trash panel on the workspaces home page to restore or inspect discarded brands.
 
 ### 6. Guided Workshop, Legacy Handoff & Offline Operation

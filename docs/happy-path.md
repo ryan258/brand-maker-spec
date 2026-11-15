@@ -125,9 +125,12 @@ Scroll to the **Governance and revisions** card at the bottom of the Workshop pa
 1. **Undo / Redo**: Step backward or forward through canonical revisions.
 2. **Download Backup**: Export a self-contained, checksum-verified ZIP archive of the current workspace and its assets.
 3. **Restore Backup**: Restore a prior backup. The system validates that the backup file belongs to the current brand (`expectedBrandId`) to prevent accidental cross-brand overwrite.
-4. **Approve Revision**: Record formal approval for the current revision once all core sections are reviewed.
-5. **Publish Brand**: Issue an immutable, semantically versioned release with verified assets and canonical content hash.
-6. **Move to Trash & Restore**: Discarded brands move to a recoverable trash. From the home page (`/brand-systems`), open the **Recoverable trash** panel to inspect or restore them.
+4. **Review, Approval, and Immutable Local Version**:
+   - Open the **Review, approval, and immutable local version** collapsible panel.
+   - **Step 1: Record your approval**: Enter an owner review note into *Your review note*, verify the saved revision number, check the explicit confirmation (*"I reviewed saved revision N and approve it."*), and click **`Record my approval`**. The status is announced politely beside the action. Any unsaved edits, revision advances, or pending section/brief saves immediately clear unconsumed approval checkboxes.
+   - **Step 2: Save an immutable local version**: Requires approval on that same saved revision. Enter a valid semantic version (e.g., `1.0.0`, must be 3 dot-separated integers) and a change summary, check the confirmation (*"Save an immutable local version of saved revision N; no external publication."*), and click **`Save local version`**. Upon success, verified direct download links appear for both Markdown (`/exports/markdown`) and archive bundle (`/exports/archive`). Nothing is deployed or sent externally.
+   - **Reset Confirmations**: Click **`Clear review confirmations`** at any time to uncheck review confirmation boxes without submitting.
+5. **Move to Trash & Restore**: Discarded brands move to a recoverable trash. From the home page (`/brand-systems`), open the **Recoverable trash** panel to inspect or restore them.
 
 ---
 

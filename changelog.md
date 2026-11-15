@@ -6,6 +6,11 @@
 
 - Added canonical raw-idea, named-concept, existing-project, and quick-start entry
   paths with adaptive assistance and controlled-research metadata.
+- Refined workshop governance review controls with separate approval and local-version
+  steps, per-action status announcements, exact saved-revision confirmations and
+  badges, explicit "no external publication" messaging, and a clear-confirmations
+  action. Local version saves now surface verified download links for the saved
+  revision.
 - Added durable evidence and decision records so generated guidance retains rationale,
   provenance, confidence explanation, prompt version, model, and generation-run identity.
 - Added maturity-aware readiness reports that block approval and publication of brand
@@ -78,6 +83,11 @@
 
 ### Fixed
 
+- Hardened workshop review confirmations so they are consumed per action, invalidated
+  when the draft/revision or unsaved state changes, blocked during pending saves or
+  generation, protected from duplicate in-flight submits, and never reported as
+  confirmed on refusal, interruption, or unverifiable responses. Brief and review
+  forms reflow cleanly at narrow widths.
 - Stopped a brand name from injecting executable JavaScript into the exported Tailwind
   config: the name is now written as an escaped JSON string literal, so a Unicode line
   separator (U+2028/U+2029) can no longer close the comment and start a statement.
