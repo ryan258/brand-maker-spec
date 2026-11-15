@@ -174,3 +174,30 @@ def test_library_stylesheet_keeps_collection_and_detail_rules(tmp_path: Path) ->
     assert ".brand-card:hover" in stylesheet.text
     assert ".detail-grid" in stylesheet.text
     assert "prefers-reduced-motion" in stylesheet.text
+
+
+def test_review_controls_group_label_and_announce_each_local_action(tmp_path: Path) -> None:
+    with app_client(tmp_path) as client:
+        created = client.post(
+            "/api/brand-systems",
+            json={"brand_name": "Synthetic governance", "owner_name": "Synthetic reviewer"},
+        ).json()
+        page = client.get(f"/brand-systems/{created['brand_id']}")
+
+    assert page.status_code == 200
+    review = page.text.split('id="review-panel"', 1)[1].split("</details>", 1)[0]
+    assert review.count('<fieldset class="review-step">') == 2
+    assert "1. Record your approval</legend>" in review
+    assert "2. Save an immutable local version</legend>" in review
+    for control in ("approval-rationale", "publication-version", "publication-summary"):
+        assert f'for="{control}"' in review
+    for control in ("approval", "publication"):
+        assert f'for="confirm-{control}"' in review
+        assert f'id="{control}-revision"' in review
+    for status in ("approval-status", "version-status"):
+        assert f'id="{status}" class="review-status" role="status"' in review
+    assert review.count('aria-atomic="true"') == 2
+    assert 'inputmode="text"' in review
+    assert 'inputmode="decimal"' not in review
+    assert "Clear review confirmations" in review
+    assert "nothing is deployed or sent to anyone" in review
