@@ -28,6 +28,9 @@ dev = [
   "pytest-asyncio>=1.1,<2",
   "ruff>=0.12,<1",
 ]
+ui = [
+  "playwright>=1.40,<2",
+]
 
 [project.scripts]
 mkbrand = "brand_workshop.cli:app"
