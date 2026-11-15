@@ -1,12 +1,12 @@
 "use strict";
-const page=document.body.dataset.page,brandId=document.body.dataset.brandId,sourceBrandId=new URLSearchParams(location.search).get("sourceBrandId");let draft=null,selected=null,currentRun=null,generationStream=null,generationPollTimer=null,saveTimer=null,briefSaveTimer=null,dirty=false,briefDirty=false,saving=false,briefSaving=false;const pendingSectionSaves=new Map(),failedSectionSaves=new Map(),savedSectionSignatures=new Map(),sectionSaveErrors=new Map();let activeSectionSave=null;
+const page=document.body.dataset.page,brandId=document.body.dataset.brandId,sourceBrandId=new URLSearchParams(location.search).get("sourceBrandId");let draft=null,selected=null,currentRun=null,generationStream=null,generationPollTimer=null,saveTimer=null,briefSaveTimer=null,dirty=false,briefDirty=false,saving=false,briefSaving=false;const pendingSectionSaves=new Map(),failedSectionSaves=new Map(),savedSectionSignatures=new Map(),sectionSaveErrors=new Map();let activeSectionSave=null;let governanceBusy=false,reviewRevision=null;const reviewConsent={approval:null,version:null};
 const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node};
 function message(id,text){document.getElementById(id).textContent=text}
 const BRIEF_SCALARS={"brief-objective":"objective","brief-audience":"audience","brief-category":"category","brief-existing-equity":"existing_equity"},BRIEF_LISTS={"brief-competitors":"competitors","brief-differentiators":"differentiators","brief-constraints":"constraints","brief-stakeholders":"stakeholders","brief-locales":"locales","brief-success-measures":"success_measures","brief-unresolved":"unresolved_questions"};
 const briefLines=value=>value.split("\n").map(item=>item.trim()).filter(Boolean);
 function renderBrief(){if(!document.getElementById("brief-form")||!draft)return;message("brief-entry-path",`${draft.brief.entry_path.replaceAll("_"," ")} · ${draft.maturity} stage`);for(const[id,key]of Object.entries(BRIEF_SCALARS))document.getElementById(id).value=draft.brief[key]||"";for(const[id,key]of Object.entries(BRIEF_LISTS))document.getElementById(id).value=draft.brief[key].join("\n");document.getElementById("brief-assistance").value=draft.brief.assistance_mode;document.getElementById("brief-research").value=draft.brief.research_mode}
-function scheduleBriefSave(){if(briefSaveTimer)clearTimeout(briefSaveTimer);briefDirty=true;message("brief-status","Unsaved brief changes…");briefSaveTimer=setTimeout(saveBrief,800)}
-async function saveBrief(){if(!draft||briefSaving)return;if(saving||pendingSectionSaves.size){briefSaveTimer=setTimeout(saveBrief,1000);return}briefSaving=true;briefSaveTimer=null;const brief={...draft.brief,assistance_mode:document.getElementById("brief-assistance").value,research_mode:document.getElementById("brief-research").value};for(const[id,key]of Object.entries(BRIEF_SCALARS)){const value=document.getElementById(id).value.trim();brief[key]=value||null}for(const[id,key]of Object.entries(BRIEF_LISTS))brief[key]=briefLines(document.getElementById(id).value);message("brief-status","Saving brief…");try{const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}/brief`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:draft.revision,brief})});if(response.ok){draft=await response.json();if(selected)selected=draft.sections.find(item=>item.id===selected.id);briefDirty=false;document.getElementById("revision-label").textContent=`Draft revision ${draft.revision}`;message("brief-status",`Brief saved in revision ${draft.revision}. Use “Generate or refresh complete draft” to rebuild unlocked sections from it.`)}else message("brief-status",response.status===409?"This draft changed. Reload before saving the brief.":"Could not save the brief — check the field limits.")}catch{message("brief-status","Network error saving the brief.")}finally{briefSaving=false}}
+function scheduleBriefSave(){if(briefSaveTimer)clearTimeout(briefSaveTimer);briefDirty=true;syncReviewState();message("brief-status","Unsaved brief changes…");briefSaveTimer=setTimeout(saveBrief,800)}
+async function saveBrief(){if(!draft||briefSaving)return;if(saving||pendingSectionSaves.size){briefSaveTimer=setTimeout(saveBrief,1000);return}briefSaving=true;briefSaveTimer=null;const brief={...draft.brief,assistance_mode:document.getElementById("brief-assistance").value,research_mode:document.getElementById("brief-research").value};for(const[id,key]of Object.entries(BRIEF_SCALARS)){const value=document.getElementById(id).value.trim();brief[key]=value||null}for(const[id,key]of Object.entries(BRIEF_LISTS))brief[key]=briefLines(document.getElementById(id).value);message("brief-status","Saving brief…");try{const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}/brief`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:draft.revision,brief})});if(response.ok){draft=await response.json();if(selected)selected=draft.sections.find(item=>item.id===selected.id);briefDirty=false;document.getElementById("revision-label").textContent=`Draft revision ${draft.revision}`;message("brief-status",`Brief saved in revision ${draft.revision}. Use “Generate or refresh complete draft” to rebuild unlocked sections from it.`)}else message("brief-status",response.status===409?"This draft changed. Reload before saving the brief.":"Could not save the brief — check the field limits.")}catch{message("brief-status","Network error saving the brief.")}finally{briefSaving=false;syncReviewState()}}
 function renderEvidence(){const list=document.getElementById("evidence-list");if(!list||!draft)return;list.replaceChildren();if(!draft.evidence.length)list.append(el("li","No evidence added yet."));for(const source of draft.evidence)list.append(el("li",`${source.title} — ${source.kind.replaceAll("-"," ")} · ${source.privacy_state.replaceAll("-"," ")}`))}
 // Save feedback describes confirmed server state, never just a click or a queued edit.
 function showSaveRecovery(targetId){
@@ -47,6 +47,7 @@ function updateSaveFeedback(){
   status.dataset.saveState=state;
   status.setAttribute("aria-busy",state==="saving"?"true":"false");
   status.textContent=text;
+  syncReviewState();
 }
 function scheduleSectionSave(delay){
   if(saveTimer)clearTimeout(saveTimer);
@@ -96,7 +97,7 @@ async function performAutosave(){
     saving=false;activeSectionSave=null;updateSaveFeedback();scheduleSectionSave(1000);
   }
 }
-window.addEventListener("beforeunload",event=>{if(dirty||briefDirty||saving||briefSaving||briefSaveTimer||pendingSectionSaves.size>0){event.preventDefault();event.returnValue=""}});
+window.addEventListener("beforeunload",event=>{if(dirty||briefDirty||saving||briefSaving||briefSaveTimer||pendingSectionSaves.size>0||governanceBusy){event.preventDefault();event.returnValue=""}});
 async function index(){const root=document.getElementById("workspace-list");try{const data=await(await fetch("/api/brand-systems?page=1&pageSize=100")).json();root.replaceChildren();const grid=el("div");grid.className="workspace-grid";for(const item of data.items){const card=el("article");card.className="workspace-card";const link=el("a",item.brand_name);link.href=`/brand-systems/${encodeURIComponent(item.brand_id)}`;const bible=el("a","Brand bible →");bible.className="card-bible";bible.href=`/brand-systems/${encodeURIComponent(item.brand_id)}/bible`;card.append(link,el("p",`${item.complete_section_count} of ${item.section_count} sections reviewed`),bible);grid.append(card)}root.append(grid);root.setAttribute("aria-busy","false")}catch{root.replaceChildren(el("p","Could not load workspaces."))}}
 async function prepareSourceWorkspace(){if(!sourceBrandId)return;const input=document.getElementById("workspace-name"),label=document.querySelector('label[for="workspace-name"]');input.required=false;input.disabled=true;label.textContent="Source brand kit";input.value="Loading saved kit…";try{const response=await fetch(`/api/brands/${encodeURIComponent(sourceBrandId)}`);if(!response.ok)throw new Error();const saved=await response.json();input.value=saved.kit.brand_name;message("workspace-status","This workspace will preserve the saved kit as its source.")}catch{input.value="Saved kit unavailable";message("workspace-status","Could not load the source brand kit.")}}
 document.getElementById("workspace-form")?.addEventListener("submit",async event=>{event.preventDefault();message("workspace-status","Creating…");const context=document.getElementById("brand-context").value.trim(),entryPath=document.querySelector('input[name="entry-path"]:checked').value,assistanceMode=document.querySelector('input[name="assistance-mode"]:checked').value,researchMode=document.querySelector('input[name="research-mode"]:checked').value;const response=await fetch("/api/brand-systems",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({brand_name:sourceBrandId?null:document.getElementById("workspace-name").value,brand_context:context||null,owner_name:document.getElementById("owner-name").value,source_brand_id:sourceBrandId||null,entry_path:sourceBrandId?"quick_start":entryPath,assistance_mode:assistanceMode,research_mode:researchMode})});if(response.ok){const data=await response.json();location.href=`/brand-systems/${encodeURIComponent(data.brand_id)}`}else message("workspace-status","Could not create workspace.")});
@@ -180,35 +181,128 @@ document.addEventListener("focusout",async event=>{const node=event.target;if(!e
 if(page==="index"){index();prepareSourceWorkspace()}if(page==="workshop")workshop();if(page==="bible")bible();
 
 // Local governance always uses the exact saved revision; no automatic approval.
-function governanceReady(){
-  if(!draft||dirty||briefDirty||saving||briefSaving||briefSaveTimer||pendingSectionSaves.size||failedSectionSaves.size){message("governance-status","Save or recover pending edits before changing saved history.");return false}
-  if(currentRun&&["running","pending"].includes(currentRun.status)){message("governance-status","Pause generation before changing saved history.");return false}
+function reviewMessage(id,text,state="error"){
+  const node=document.getElementById(id);if(!node)return;
+  node.dataset.state=state;node.textContent=text;
+}
+function clearReviewConsent(kind){
+  reviewConsent[kind]=null;
+  const checkbox=document.getElementById(kind==="approval"?"confirm-approval":"confirm-publication");
+  if(checkbox)checkbox.checked=false;
+}
+function clearReviewConfirmations(text=""){
+  clearReviewConsent("approval");clearReviewConsent("version");
+  if(text){reviewMessage("approval-status",text,"notice");reviewMessage("version-status",text,"notice")}
+}
+function syncReviewState(){
+  if(!draft||!document.getElementById("confirm-approval"))return;
+  const pending=dirty||briefDirty||saving||briefSaving||briefSaveTimer||pendingSectionSaves.size||failedSectionSaves.size;
+  const changed=reviewRevision!==null&&reviewRevision!==draft.revision;
+  if(changed||pending){
+    const confirmed=reviewConsent.approval!==null||reviewConsent.version!==null;
+    if(confirmed){
+      const text=changed
+        ?"The draft changed. Review the saved revision and confirm again. Your notes are kept."
+        :"Save or recover pending edits before changing saved history. Review and confirm again. Your notes are kept.";
+      clearReviewConfirmations(text);
+    }else if(changed){
+      clearReviewConfirmations();
+    }
+  }
+  reviewRevision=draft.revision;
+  for(const id of ["approval-revision","publication-revision"]){const node=document.getElementById(id);if(node)node.textContent=String(draft.revision)}
+}
+function governanceReady(statusId="governance-status"){
+  if(governanceBusy){reviewMessage(statusId,"A local action is in progress. Wait for its result.","pending");return false}
+  if(!draft||dirty||briefDirty||saving||briefSaving||briefSaveTimer||pendingSectionSaves.size||failedSectionSaves.size){reviewMessage(statusId,"Save or recover pending edits before changing saved history.");return false}
+  if(currentRun&&["running","pending"].includes(currentRun.status)){reviewMessage(statusId,"Pause generation before changing saved history.");return false}
   return true;
 }
-async function localCommand(resource,body,method="POST"){
-  if(!governanceReady())return null;
+async function localCommand(resource,body,method="POST",options={}){
+  const statusId=options.statusId||"governance-status";
+  if(!governanceReady(statusId))return null;
+  const revision=options.revision??draft.revision;
+  if(revision!==draft.revision){reviewMessage(statusId,"The saved revision changed. Review it and confirm again.");return null}
+  governanceBusy=true;
+  const controls=[...document.querySelectorAll("#review-controls input,#review-controls button")];
+  const disabled=controls.map(node=>node.disabled);controls.forEach(node=>node.disabled=true);
+  reviewMessage(statusId,options.pending||"Saving locally…","pending");
   try{
-    const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}${resource}`,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify({expected_revision:draft.revision,...body})});
+    const response=await fetch(`/api/brand-systems/${encodeURIComponent(brandId)}${resource}`,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify({...body,expected_revision:revision})});
     const data=await response.json();
-    if(!response.ok){message("governance-status",typeof data.detail==="string"?data.detail:"Request refused. Check the fields or reload the saved revision.");return null}
-    message("governance-status","Saved locally.");return data;
-  }catch{message("governance-status","Could not reach the local workspace. Nothing was retried.");return null}
+    if(!response.ok){reviewMessage(statusId,typeof data.detail==="string"?data.detail:"Request refused. Check the fields and the saved revision; your notes are kept.");return null}
+    reviewMessage(statusId,"Saved locally.","success");return data;
+  }catch{
+    reviewMessage(statusId,"Could not confirm the local action finished. Nothing was retried. Check the saved state before trying again; your notes are kept.");return null;
+  }finally{
+    governanceBusy=false;controls.forEach((node,i)=>node.disabled=disabled[i]);syncReviewState();
+    const panel=document.getElementById("review-panel");
+    if(panel&&!panel.open&&statusId!=="governance-status")message("governance-status","The local review request finished. Open the approval/version panel to check its result.");
+  }
 }
+for(const[kind,id]of [["approval","confirm-approval"],["version","confirm-publication"]]){
+  document.getElementById(id)?.addEventListener("change",event=>{
+    const statusId=kind==="approval"?"approval-status":"version-status";
+    const requested=event.target.checked;
+    syncReviewState();
+    if(!requested){reviewConsent[kind]=null;return}
+    // syncReviewState invalidates confirmations when the draft is unsaved or has changed revision.
+    if(!event.target.checked)return;
+    if(!governanceReady(statusId)){clearReviewConsent(kind);return}
+    reviewConsent[kind]=draft.revision;
+    reviewMessage(statusId,`Confirmed for saved revision ${draft.revision}. Choose the action button to continue.`,"notice");
+  });
+}
+document.getElementById("cancel-review")?.addEventListener("click",()=>{
+  if(governanceBusy)return;
+  clearReviewConfirmations("Review confirmations cleared. The draft and your notes are kept; no action was submitted.");
+});
+document.getElementById("review-panel")?.addEventListener("toggle",event=>{
+  if(event.target.open){syncReviewState();return}
+  if(governanceBusy){message("governance-status","A local review action is still running. Closing the panel does not cancel that request.");return}
+  clearReviewConfirmations();
+});
 for(const command of ["undo","redo"]){document.getElementById(`workspace-${command}`)?.addEventListener("click",async()=>{if(await localCommand(`/${command}`,{}))location.reload()})}
 document.getElementById("workspace-backup")?.addEventListener("click",()=>{if(governanceReady())location.href=`/api/brand-systems/${encodeURIComponent(brandId)}/backup`});
 document.getElementById("workspace-approve")?.addEventListener("click",async()=>{
-  if(!document.getElementById("confirm-approval").checked){message("governance-status","Confirm your own review before recording approval.");return}
-  const rationale=document.getElementById("approval-rationale").value.trim();if(!rationale){message("governance-status","Add a short review note.");return}
-  if(await localCommand("/approvals",{rationale})){document.getElementById("confirm-approval").checked=false;message("governance-status",`Your approval was saved for revision ${draft.revision}.`)}
+  if(governanceBusy)return;
+  syncReviewState();
+  if(!governanceReady("approval-status"))return;
+  const revision=reviewConsent.approval;
+  if(!document.getElementById("confirm-approval").checked||revision!==draft.revision){clearReviewConsent("approval");reviewMessage("approval-status","Review this saved revision and confirm your approval first.");return}
+  const note=document.getElementById("approval-rationale"),rationale=note.value.trim();
+  if(!rationale){note.setAttribute("aria-invalid","true");note.focus();reviewMessage("approval-status","Add a short review note.");return}
+  note.removeAttribute("aria-invalid");
+  try{
+    const data=await localCommand("/approvals",{rationale},"POST",{statusId:"approval-status",revision,pending:`Recording your approval for saved revision ${revision}…`});
+    if(data){
+      if(data.draft_revision!==revision){reviewMessage("approval-status","Could not verify the approval revision. Check the saved state before trying again.");return}
+      reviewMessage("approval-status",`Your approval was recorded for saved revision ${revision}.${draft.revision!==revision?" Newer edits need their own review.":""}`,"success");
+    }
+  }finally{clearReviewConsent("approval")}
 });
 document.getElementById("workspace-publish")?.addEventListener("click",async()=>{
-  if(!document.getElementById("confirm-publication").checked){message("governance-status","Confirm saving a local version first.");return}
-  const version=document.getElementById("publication-version").value.trim(),change_summary=document.getElementById("publication-summary").value.trim();
-  if(!/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version)||!change_summary){message("governance-status","Enter a version such as 1.0.0 and a short change summary.");return}
-  if(await localCommand("/versions",{version,change_summary})){
-    document.getElementById("confirm-publication").checked=false;const downloads=document.getElementById("publication-downloads");downloads.replaceChildren();
-    for(const format of ["markdown","archive"]){const link=el("a",`Download local ${version} ${format}`);link.href=`/api/brand-systems/${encodeURIComponent(brandId)}/versions/${encodeURIComponent(version)}/exports/${format}`;downloads.append(link,document.createTextNode(" "))}
+  if(governanceBusy)return;
+  syncReviewState();
+  if(!governanceReady("version-status"))return;
+  const revision=reviewConsent.version;
+  if(!document.getElementById("confirm-publication").checked||revision!==draft.revision){clearReviewConsent("version");reviewMessage("version-status","Confirm saving this exact revision as a local version first.");return}
+  const versionInput=document.getElementById("publication-version"),summaryInput=document.getElementById("publication-summary");
+  const version=versionInput.value.trim(),change_summary=summaryInput.value.trim();
+  if(!/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version)||!change_summary){
+    const invalid=!/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version)?versionInput:summaryInput;
+    invalid.setAttribute("aria-invalid","true");invalid.focus();reviewMessage("version-status","Enter a version such as 1.0.0 and a short change summary.");return;
   }
+  versionInput.removeAttribute("aria-invalid");summaryInput.removeAttribute("aria-invalid");
+  try{
+    const data=await localCommand("/versions",{version,change_summary},"POST",{statusId:"version-status",revision,pending:`Saving local version ${version} from revision ${revision}…`});
+    if(data){
+      if(data.draft_revision!==revision||data.version!==version){reviewMessage("version-status","Could not verify the saved version. Check the saved state before trying again.");return}
+      const downloads=document.getElementById("publication-downloads");downloads.replaceChildren();
+      for(const format of ["markdown","archive"]){const link=el("a",`Download local ${version} ${format}`);link.href=`/api/brand-systems/${encodeURIComponent(brandId)}/versions/${encodeURIComponent(version)}/exports/${format}`;downloads.append(link)}
+      reviewMessage("version-status",`Local version ${version} was saved from revision ${revision}. Nothing was externally published.` ,"success");
+    }
+  }finally{clearReviewConsent("version")}
 });
 document.getElementById("workspace-trash")?.addEventListener("click",async()=>{
   if(!document.getElementById("confirm-trash").checked){message("governance-status","Confirm moving this brand to recoverable trash.");return}

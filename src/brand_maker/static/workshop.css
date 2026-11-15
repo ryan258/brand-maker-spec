@@ -38,3 +38,21 @@ kbd{font:inherit;font-size:.8rem;border:1px solid var(--line);padding:0 .25rem;b
 #editor-status[data-save-state="pending"],#editor-status[data-save-state="saving"]{background:#fff2cc;border-color:#725100}
 #editor-status[data-save-state="error"]{background:#fff0ec;border-color:#922b20}
 .section-save-controls [hidden]{display:none}
+
+/* Review controls stay labelled, separated and reachable at narrow widths. */
+.review-panel{margin:1rem 0}.review-panel>summary{cursor:pointer;font-weight:750;padding:.75rem 0}
+#review-controls{display:grid;gap:1rem;min-width:0;margin:1rem 0}
+.review-step{display:grid;gap:.7rem;min-width:0;margin:0;padding:1rem;border:2px solid var(--line);background:var(--surface)}
+.review-step legend{font-weight:800;padding:0 .35rem;max-width:100%;overflow-wrap:anywhere}
+.review-step>label:not(.review-confirm){font-weight:700}.review-step>input{width:100%;min-width:0}
+.review-confirm{display:flex;align-items:flex-start;gap:.7rem;padding:.5rem 0;min-height:44px}
+.review-confirm input{flex:0 0 auto;width:1.25rem;height:1.25rem;margin:.15rem 0 0;padding:0}
+.review-confirm span{min-width:0}.review-step button,#cancel-review{min-height:44px;justify-self:start;white-space:normal}
+.review-status{margin:0;padding:.75rem;border-left:.3rem solid var(--muted);overflow-wrap:anywhere;font-weight:650}
+.review-status:empty{display:none}.review-status[data-state="pending"]{background:#fff2cc;border-color:#725100}
+.review-status[data-state="success"]{background:#e7f2e8;border-color:#275b35}.review-status[data-state="error"]{background:#fff0ec;border-color:#922b20}
+.review-secondary{background:var(--paper);color:var(--ink)}.review-downloads{display:grid;gap:.6rem;overflow-wrap:anywhere}
+@media(max-width:30rem){.review-step{padding:.8rem}.review-step button,#cancel-review{width:100%}}
+
+/* Keep nested brief grids within the available width, including long select options. */
+.brief-panel,.brief-panel form,.brief-panel details{grid-template-columns:minmax(0,1fr)}
