@@ -130,12 +130,6 @@ def init_project(
     save_manifest(manifest)
 
 
-def get_phase_status(phase_id: str) -> str:
-    """Return the status of a phase from the manifest."""
-    manifest = load_manifest()
-    return manifest["phases"][phase_id]["status"]
-
-
 def set_phase_status(phase_id: str, status: str, **extra) -> None:
     """Update a phase's status in the manifest."""
     manifest = load_manifest()
