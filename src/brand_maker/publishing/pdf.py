@@ -44,13 +44,19 @@ h3 {{ font-size: 12pt; break-after: avoid; }} p, li {{ orphans: 3; widows: 3; }}
 </style></head><body><main><header><h1>{escape(view.brand_name)}</h1><p>{escape(view.audience.title())} brand guide</p><p class="source">Version {escape(view.version)} - amendment {view.amendment_revision}<br>Content hash {escape(view.source_content_hash)}</p></header>{"".join(sections)}{_asset_html(view)}</main></body></html>"""
 
 
-def render_html_pdf(html_content: str) -> bytes:
+def _use_homebrew_libraries() -> None:
+    """Let WeasyPrint find Homebrew's native libraries on macOS."""
+
     homebrew_lib = Path("/opt/homebrew/lib")
     if homebrew_lib.exists():
         current = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
         paths = [item for item in current.split(":") if item]
         if str(homebrew_lib) not in paths:
             os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join([str(homebrew_lib), *paths])
+
+
+def render_html_pdf(html_content: str) -> bytes:
+    _use_homebrew_libraries()
     from weasyprint import HTML  # type: ignore[import-untyped]
 
     output = HTML(string=html_content).write_pdf()
@@ -60,12 +66,7 @@ def render_html_pdf(html_content: str) -> bytes:
 
 
 def render_pdf(view: AudienceProjection) -> bytes:
-    homebrew_lib = Path("/opt/homebrew/lib")
-    if homebrew_lib.exists():
-        current = os.environ.get("DYLD_FALLBACK_LIBRARY_PATH", "")
-        paths = [item for item in current.split(":") if item]
-        if str(homebrew_lib) not in paths:
-            os.environ["DYLD_FALLBACK_LIBRARY_PATH"] = ":".join([str(homebrew_lib), *paths])
+    _use_homebrew_libraries()
     from weasyprint import HTML
 
     output = HTML(string=projection_html(view)).write_pdf(

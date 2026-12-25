@@ -1,8 +1,8 @@
 """Append-only clerical amendments and historical reconstruction."""
 
 import sqlite3
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -15,7 +15,7 @@ from brand_maker.brand_system.models import (
     WorkingDraft,
 )
 from brand_maker.brand_system.publication import SQLitePublicationRepository
-from brand_maker.sqlite import connect_database, initialize_database
+from brand_maker.sqlite import database_connection, initialize_database
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS publication_amendments (
@@ -53,17 +53,8 @@ class SQLiteAmendmentRepository:
         self._id_factory = id_factory
         initialize_database(path, SCHEMA)
 
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        connection = connect_database(self._path)
-        try:
-            yield connection
-            connection.commit()
-        except Exception:
-            connection.rollback()
-            raise
-        finally:
-            connection.close()
+    def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
+        return database_connection(self._path)
 
     @staticmethod
     def _from_row(row: tuple[object, ...]) -> PublicationAmendment:

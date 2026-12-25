@@ -2,8 +2,8 @@
 
 import json
 import sqlite3
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from brand_maker.brand_system.audit import AuditEvent
 from brand_maker.brand_system.models import WorkingDraft, WorkspaceSummary
 from brand_maker.brand_system.recovery import TrashRecord
-from brand_maker.sqlite import connect_database, initialize_database
+from brand_maker.sqlite import database_connection, initialize_database
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS brand_system_workspaces (
@@ -168,17 +168,8 @@ class SQLiteBrandSystemRepository:
     def path(self) -> Path:
         return self._path
 
-    @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        connection = connect_database(self._path)
-        try:
-            yield connection
-            connection.commit()
-        except Exception:
-            connection.rollback()
-            raise
-        finally:
-            connection.close()
+    def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
+        return database_connection(self._path)
 
     def create(self, draft: WorkingDraft) -> WorkingDraft:
         now = self._clock().isoformat()
